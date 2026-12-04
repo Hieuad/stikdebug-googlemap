@@ -27,6 +27,7 @@ struct GoogleMapPin: Equatable {
 enum GoogleMapCamera {
     case region(center: CLLocationCoordinate2D, meters: CLLocationDistance)
     case rect(MKMapRect)
+    case userLocation
 }
 
 struct GoogleMapCameraRequest: Equatable {
@@ -132,6 +133,16 @@ struct GoogleTileMapView: UIViewRepresentable {
                     edgePadding: UIEdgeInsets(top: 80, left: 40, bottom: 260, right: 40),
                     animated: true
                 )
+            case .userLocation:
+                coordinator.requestLocationPermissionIfNeeded()
+                if let location = mapView.userLocation.location {
+                    mapView.setRegion(
+                        MKCoordinateRegion(center: location.coordinate, latitudinalMeters: 1000, longitudinalMeters: 1000),
+                        animated: true
+                    )
+                } else {
+                    mapView.setUserTrackingMode(.follow, animated: true)
+                }
             }
         }
     }
@@ -142,6 +153,13 @@ struct GoogleTileMapView: UIViewRepresentable {
         var currentPolyline: MKPolyline?
         var lastCameraID: UUID?
         private var hasCenteredOnUser = false
+        private let locationManager = CLLocationManager()
+
+        func requestLocationPermissionIfNeeded() {
+            if locationManager.authorizationStatus == .notDetermined {
+                locationManager.requestWhenInUseAuthorization()
+            }
+        }
 
         init(parent: GoogleTileMapView) {
             self.parent = parent
