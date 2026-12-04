@@ -1,0 +1,106 @@
+diff --git a/StikDebug/Views/MapSelectionView.swift b/StikDebug/Views/MapSelectionView.swift
+index ab7e7b8..a7e17d1 100644
+--- a/StikDebug/Views/MapSelectionView.swift
++++ b/StikDebug/Views/MapSelectionView.swift
+@@ -734,6 +734,8 @@ struct LocationSimulationView: View {
+     @ObservedObject private var simulationSession = LocationSimulationSession.shared
+     @State private var coordinate: CLLocationCoordinate2D?
+     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
++    @State private var googleCamera: GoogleMapCameraRequest?
++    @AppStorage("useGoogleMapTiles") private var useGoogleMap = true
+ 
+     @State private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+     @State private var routeLoadTask: Task<Void, Never>?
+@@ -890,8 +892,37 @@ struct LocationSimulationView: View {
+         }
+     }
+ 
++    private var googleMapPins: [GoogleMapPin] {
++        if hasRouteContext {
++            var pins: [GoogleMapPin] = []
++            if let routeStartCoordinate {
++                pins.append(GoogleMapPin(id: "start", title: "Start", coordinate: routeStartCoordinate, color: .systemGreen))
++            }
++            if let routeEndCoordinate {
++                pins.append(GoogleMapPin(id: "end", title: "End", coordinate: routeEndCoordinate, color: .systemRed))
++            }
++            if let displayedRouteCoordinate {
++                pins.append(GoogleMapPin(id: "current", title: "Current", coordinate: displayedRouteCoordinate, color: .systemBlue))
++            }
++            return pins
++        }
++        if let coordinate {
++            return [GoogleMapPin(id: "pin", title: "Pin", coordinate: coordinate, color: .systemRed)]
++        }
++        return []
++    }
++
+     var body: some View {
+         ZStack(alignment: .bottom) {
++            Group {
++            if useGoogleMap {
++                GoogleTileMapView(
++                    pins: googleMapPins,
++                    polyline: hasRouteContext ? routePolyline : nil,
++                    cameraRequest: googleCamera,
++                    onTap: { applySelection($0) }
++                )
++            } else {
+             MapReader { proxy in
+                 Map(position: $position) {
+                     if hasRouteContext {
+@@ -925,6 +956,8 @@ struct LocationSimulationView: View {
+                 .mapControls {
+                     MapCompass()
+                 }
++            }
++            }
+             }
+                 .ignoresSafeArea()
+                 .onChange(of: coordinate.map(CoordinateSnapshot.init)) { _, new in
+@@ -936,6 +969,7 @@ struct LocationSimulationView: View {
+                                 longitudinalMeters: 1000
+                             )
+                         )
++                        googleCamera = GoogleMapCameraRequest(camera: .region(center: new.coordinate, meters: 1000))
+                     }
+                 }
+ 
+@@ -1020,6 +1054,13 @@ struct LocationSimulationView: View {
+                 }
+                 .disabled(isBusy || isRouteRunning || isImportingCoordinates)
+                 .accessibilityLabel("Import Coordinates")
++
++                Button {
++                    useGoogleMap.toggle()
++                } label: {
++                    Image(systemName: useGoogleMap ? "g.circle.fill" : "applelogo")
++                }
++                .accessibilityLabel(useGoogleMap ? "Use Apple Maps" : "Use Google Maps")
+             }
+             ToolbarItem(placement: .topBarTrailing) {
+                 TextField("Search location...", text: $searchText)
+@@ -1085,6 +1126,7 @@ struct LocationSimulationView: View {
+                 }
+                 if let routePolyline {
+                     position = .rect(routePolyline.boundingMapRect)
++                    googleCamera = GoogleMapCameraRequest(camera: .rect(routePolyline.boundingMapRect))
+                 }
+             } else if let activeCoordinate = simulationSession.coordinate {
+                 coordinate = activeCoordinate
+@@ -1248,6 +1290,7 @@ struct LocationSimulationView: View {
+ 
+         if let routePolyline {
+             position = .rect(routePolyline.boundingMapRect)
++            googleCamera = GoogleMapCameraRequest(camera: .rect(routePolyline.boundingMapRect))
+         }
+ 
+         let requestID = UUID()
+@@ -1544,6 +1587,7 @@ struct LocationSimulationView: View {
+                     isPrefetchingRouteSpeeds = true
+                     if let routePolyline {
+                         position = .rect(routePolyline.boundingMapRect)
++                        googleCamera = GoogleMapCameraRequest(camera: .rect(routePolyline.boundingMapRect))
+                     }
+                 }
+ 
