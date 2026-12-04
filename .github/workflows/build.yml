@@ -1,0 +1,61 @@
+name: Build StikDebug (Google Maps)
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - name: Checkout patch
+        uses: actions/checkout@v6
+
+      - name: Fetch StikDebug source (pinned)
+        run: |
+          git clone https://github.com/StikDebug/StikDebug.git src
+          cd src
+          git checkout 63713ea2100660dc7066ee0e8d962858026f97aa
+
+      - name: Apply Google Maps patch
+        run: |
+          cp patch/GoogleTileMapView.swift src/StikDebug/Views/
+          cd src
+          git apply --verbose ../patch/MapSelectionView.patch
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.1'
+
+      - name: Build
+        working-directory: src
+        run: |
+          xcodebuild clean archive \
+            -project StikDebug.xcodeproj \
+            -scheme "StikDebug" \
+            -configuration Debug \
+            -archivePath build/StikDebug.xcarchive \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_OPTIMIZATION_LEVEL="-Onone" \
+            IPHONEOS_DEPLOYMENT_TARGET=17.4
+
+      - name: Package IPA
+        working-directory: src
+        run: |
+          mkdir -p Payload
+          cp -R build/StikDebug.xcarchive/Products/Applications/StikDebug.app Payload/
+          zip -qr ../StikDebug-GoogleMaps.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: StikDebug-GoogleMaps
+          path: StikDebug-GoogleMaps.ipa
+          retention-days: 30
